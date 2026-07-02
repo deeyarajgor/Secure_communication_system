@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% set title = 'Secure Communication Console' %}
+{% block content %}
+<div class="app-shell">
+  <aside class="sidebar glass-card">
+    <div class="logo-row">
+      <div class="logo"><i class="bi bi-shield-lock"></i></div>
+      <div>
+        <h5>CryptoSecure</h5>
+        <small>Secure Communication Console</small>
+      </div>
+    </div>
+    <div class="user-pill">
+      <span class="avatar">{{ users[user].avatar }}</span>
+      <div>
+        <strong>{{ users[user].display }}</strong>
+        <small>Authenticated session</small>
+      </div>
+    </div>
+    <nav class="side-nav">
+      <a href="#stages"><i class="bi bi-list-check"></i> Crypto Stages</a>
+      <a href="#send"><i class="bi bi-send"></i> Send Message</a>
+      <a href="#inbox"><i class="bi bi-inbox"></i> Encrypted Inbox</a>
+      <a href="#logs"><i class="bi bi-journal-text"></i> Activity Log</a>
+    </nav>
+    <form action="{{ url_for('reset') }}" method="post" class="mt-auto">
+      <button class="btn btn-outline-light w-100 mb-2" type="submit"><i class="bi bi-arrow-clockwise me-2"></i>Reset Session</button>
+    </form>
+    <a class="btn btn-danger-subtle w-100" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-left me-2"></i>Logout</a>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar glass-card">
+      <div>
+        <h2>Secure Communication Console</h2>
+        <p>Authenticate, establish a Diffie-Hellman shared secret, encrypt with AES-GCM, then manually decrypt as an authorised user.</p>
+      </div>
+      <div class="status-badge"><i class="bi bi-person-lock"></i> {{ users[user].display }}</div>
+    </header>
+
+    {% with messages_flash = get_flashed_messages(with_categories=true) %}
+      {% if messages_flash %}
+        {% for category, message in messages_flash %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <section id="stages" class="stage-grid">
+      <div class="stage-card glass-card">
+        <span class="stage-num">1</span>
+        <i class="bi bi-person-check-fill icon success"></i>
+        <h5>Authentication</h5>
+        <p>The current user is logged in using credentials stored in SQLite.</p>
+      </div>
+      <div class="stage-card glass-card">
+        <span class="stage-num">2</span>
+        <i class="bi bi-diagram-3-fill icon info"></i>
+        <h5>Diffie-Hellman</h5>
+        <p>X25519 public keys are exchanged. The shared secret is computed locally, not sent.</p>
+      </div>
+      <div class="stage-card glass-card">
+        <span class="stage-num">3</span>
+        <i class="bi bi-lock-fill icon primary"></i>
+        <h5>AES-GCM</h5>
+        <p>The derived AES key encrypts plaintext into ciphertext for each recipient.</p>
+      </div>
+      <div class="stage-card glass-card">
+        <span class="stage-num">4</span>
+        <i class="bi bi-key-fill icon warning"></i>
+        <h5>Manual Decryption</h5>
+        <p>The recipient must re-enter their password before plaintext is revealed.</p>
+      </div>
+    </section>
+
+    <section class="content-grid">
+      <div id="send" class="glass-card panel chat-panel">
+        <div class="panel-title">
+          <div>
+            <h4>Send Encrypted Message</h4>
+            <p>Enter one or more recipient usernames separated by commas.</p>
+          </div>
+          <span class="mini-badge">{{ registered_count }} registered account{{ '' if registered_count == 1 else 's' }}</span>
+        </div>
+        <form action="{{ url_for('send') }}" method="post" class="message-form">
+          <label class="form-label">Recipient username(s)</label>
+          <input type="text" class="form-control" name="receivers" placeholder="e.g. john, mary, deeya" required>
+          <label class="form-label">Plaintext message</label>
+          <textarea name="message" class="form-control" rows="3" placeholder="Type the message to be encrypted..." required></textarea>
+          <button class="btn btn-primary" type="submit"><i class="bi bi-shield-lock-fill me-2"></i>Run DH + AES Encrypt & Send</button>
+        </form>
+      </div>
+
+      <div class="glass-card panel details-panel">
+        <h4>Your Cryptographic Identity</h4>
+        <div class="detail-block">
+          <span>Your public key fingerprint</span>
+          <code>{{ public_key_fp }}</code>
+        </div>
+        <div class="detail-block">
+          <span>What is hidden?</span>
+          <code>Private key, shared secret, and AES key are never displayed directly.</code>
+        </div>
+        <div class="detail-block">
+          <span>What is shown?</span>
+          <code>Fingerprints prove both sides derived matching cryptographic material.</code>
+        </div>
+      </div>
+    </section>
+
+    <section id="inbox" class="glass-card panel inbox-panel">
+      <div class="panel-title">
+        <div>
+          <h4>Encrypted Inbox / Sent Messages</h4>
+          <p>Plaintext is hidden until the authorised user re-authenticates and decrypts manually.</p>
+        </div>
+        <span class="mini-badge">{{ message_count }} visible message{{ '' if message_count == 1 else 's' }}</span>
+      </div>
+
+      <div class="messages">
+        {% if messages %}
+          {% for msg in messages %}
+            <div class="message-card {{ 'sent' if msg.sender == user else 'received' }}">
+              <div class="message-meta">
+                <strong>{{ users[msg.sender].display }}</strong> to <strong>{{ users[msg.receiver].display }}</strong>
+                <span>{{ msg.time }}</span>
+              </div>
+
+              <div class="crypto-flow">
+                <div><i class="bi bi-person-check"></i><span>Authenticated</span></div>
+                <div><i class="bi bi-arrow-right"></i></div>
+                <div><i class="bi bi-diagram-3"></i><span>DH Shared Secret</span></div>
+                <div><i class="bi bi-arrow-right"></i></div>
+                <div><i class="bi bi-lock"></i><span>AES-GCM Ciphertext</span></div>
+              </div>
+
+              <div class="label">Ciphertext stored/transmitted</div>
+              <code class="ciphertext">{{ msg.ciphertext }}</code>
+
+              <details class="dh-details">
+                <summary><i class="bi bi-diagram-2 me-2"></i>View Diffie-Hellman and AES logic</summary>
+                <div class="fingerprint-grid">
+                  <div><span>Sender public key FP</span><code>{{ msg.sender_public_fp }}</code></div>
+                  <div><span>Recipient public key FP</span><code>{{ msg.receiver_public_fp }}</code></div>
+                  <div><span>Shared secret FP</span><code>{{ msg.shared_key_fp }}</code></div>
+                  <div><span>AES key FP</span><code>{{ msg.aes_key_fp }}</code></div>
+                </div>
+                <ol class="step-list">
+                  {% for step in msg.dh_steps %}
+                    <li>{{ step }}</li>
+                  {% endfor %}
+                </ol>
+              </details>
+
+              {% if msg.decrypted %}
+                <div class="label mt-3">Manual decryption result</div>
+                <p class="plain"><i class="bi bi-unlock-fill me-2"></i>{{ msg.decrypted }}</p>
+              {% else %}
+                <form action="{{ url_for('decrypt', message_id=msg.id) }}" method="post" class="decrypt-form">
+                  <label class="form-label">Re-enter your password to decrypt</label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-key"></i></span>
+                    <input type="password" class="form-control" name="password" placeholder="Password required before decryption" required>
+                    <button class="btn btn-success" type="submit"><i class="bi bi-unlock me-1"></i>Decrypt</button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state"><i class="bi bi-inbox"></i><p>No encrypted messages are visible for this user.</p></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section id="logs" class="glass-card panel log-panel">
+      <div class="panel-title">
+        <h4>Activity Log</h4>
+        <span class="mini-badge">System events</span>
+      </div>
+      <div class="log-list">
+        {% for log in logs %}
+          <div class="log-item">
+            <span class="dot {{ log.status }}"></span>
+            <span class="time">{{ log.time }}</span>
+            <span>{{ log.event }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+</div>
+{% endblock %}
